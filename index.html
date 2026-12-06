@@ -205,7 +205,7 @@ body.wide .day:hover,body.wide .cell:hover,body.wide .row:hover{filter:brightnes
 
 <script>
 /*CORE-START*/
-const VERSION = '0.2.7';
+const VERSION = '0.2.8';
 const PEOPLE = [
   {id:'gareth', name:'Gareth', init:'G', col:'var(--gareth)', hex:'#3ddc84'},
   {id:'amy', name:'Amy', init:'A', col:'var(--amy)', hex:'#3aa0ff'},
@@ -609,13 +609,16 @@ function initAuth(){
       if (resp.error) { toast('Sign-in failed: ' + resp.error); renderGate(); return; }
       S.token = { access: resp.access_token, exp: Date.now() + (resp.expires_in || 3600) * 1000 };
       LS.set('token', S.token);
+      LS.set('signedBefore', true);
       boot();
     }
   });
 }
 function signIn(silent){
   if (!S.tokenClient) { initAuth(); toast('Still loading sign-in, try again'); return; }
-  S.tokenClient.requestAccessToken({ prompt: silent ? '' : 'consent' });
+  // An empty prompt lets Google skip its permissions screen once access has been granted,
+  // so a returning sign-in is a single account tap.
+  S.tokenClient.requestAccessToken({ prompt: '' });
 }
 
 /* ---------- API ---------- */
@@ -1036,7 +1039,9 @@ function renderGate(){
   $('#gate').innerHTML = '<svg width="84" height="84" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7c5cff"/><rect x="14" y="15" width="36" height="36" rx="7" fill="#fff"/><rect x="14" y="15" width="36" height="11" rx="5" fill="#b18cff"/><rect x="22" y="11" width="4" height="8" rx="2" fill="#2b1a5a"/><rect x="38" y="11" width="4" height="8" rx="2" fill="#2b1a5a"/><rect x="18" y="30" width="6" height="6" rx="2" fill="#3ddc84"/><rect x="26" y="30" width="6" height="6" rx="2" fill="#3aa0ff"/><rect x="34" y="30" width="6" height="6" rx="2" fill="#ff4f5e"/><rect x="42" y="30" width="6" height="6" rx="2" fill="#ffd23f"/><rect x="26" y="39" width="6" height="6" rx="2" fill="#22c3d6"/><rect x="34" y="39" width="6" height="6" rx="2" fill="#ff7ad9"/></svg>' +
     '<h2 style="margin:0">Davies Family Calendar</h2>' +
     (needCal ? '<p>First, paste your Calendar ID into Settings.</p><button class="btn pri" style="flex:0;padding:12px 28px" id="gSettings">Open Settings</button>'
-             : '<p>Sign in with Google to see the family calendar.</p><button class="btn pri" style="flex:0;padding:12px 28px" id="gSignIn">Sign in with Google</button>');
+             : LS.get('signedBefore', false)
+               ? '<p>Google sign-ins last an hour. Tap to carry on.</p><button class="btn pri" style="flex:0;padding:12px 28px" id="gSignIn">Continue with Google</button>'
+               : '<p>Sign in with Google to see the family calendar.</p><button class="btn pri" style="flex:0;padding:12px 28px" id="gSignIn">Sign in with Google</button>');
 }
 function boot(){
   if (!S.settings.calendarId || !tokenValid()) { renderGate(); return; }
