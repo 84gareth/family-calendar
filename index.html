@@ -69,7 +69,7 @@ main{flex:1 1 auto;min-height:0;position:relative}
 .cell.today{box-shadow:inset 0 0 0 2px var(--sun)}
 .cell b{font-size:12px}
 .cell .dots{display:flex;flex-wrap:wrap;gap:2px;margin-top:auto}
-.cell .dots i{width:7px;height:7px;border-radius:50%}
+.cell .dots i{width:10px;height:10px;border-radius:50%}
 .cell .dots i.clash{outline:2px solid var(--bad)}
 /* next */
 .hero{border-radius:20px;padding:14px;background:linear-gradient(135deg,var(--accent),#b05cff);flex:0 0 auto;position:relative;overflow:hidden;text-align:left;width:100%}
@@ -205,7 +205,7 @@ body.wide .day:hover,body.wide .cell:hover,body.wide .row:hover{filter:brightnes
 
 <script>
 /*CORE-START*/
-const VERSION = '0.2.6';
+const VERSION = '0.2.7';
 const PEOPLE = [
   {id:'gareth', name:'Gareth', init:'G', col:'var(--gareth)', hex:'#3ddc84'},
   {id:'amy', name:'Amy', init:'A', col:'var(--amy)', hex:'#3aa0ff'},
@@ -574,6 +574,14 @@ const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function dowName(d){ return DOW[(d.getDay()+6)%7]; }
 function typeColour(e){ return e.type === 'holiday' ? 'var(--hol)' : e.type === 'birthday' ? 'var(--bday)' : colourFor(e.who); }
+/* one colour per person; shared events get a split dot (pie), everyone gets purple */
+function dotBg(ids){
+  if (isEveryone(ids)) return 'var(--all)';
+  const cols = PEOPLE.filter(p => ids.includes(p.id)).map(p => p.hex);
+  if (cols.length === 1) return cols[0];
+  const step = 100 / cols.length;
+  return 'conic-gradient(' + cols.map((c, i) => c + ' ' + (i * step) + '% ' + ((i + 1) * step) + '%').join(',') + ')';
+}
 function colourFor(ids){ return ids.length === 1 ? PEOPLE.find(p => p.id === ids[0]).col : (isEveryone(ids) ? 'var(--all)' : 'linear-gradient(' + PEOPLE.filter(p => ids.includes(p.id)).map(p => p.hex).join(',') + ')'); }
 function avatars(ids){
   if (isEveryone(ids)) return '<span class="av" style="background:var(--all);width:auto;padding:0 7px;border-radius:11px">All</span>';
@@ -757,7 +765,7 @@ function renderMonth(){
   for (let i = 0; i < 42; i++) {
     const d = addDays(gs, i), { hol, bd, ev } = splitDay(eventsOnDay(all, d));
     const showHolName = hol.length && (i % 7 === 0 || ymd(new Date(hol[0].start)) === ymd(d));
-    const dotCol = e => e.who.length === 1 ? PEOPLE.find(p => p.id === e.who[0]).col : 'var(--all)';
+    const dotCol = e => dotBg(e.who);
     let inner = '';
     if (wide) {
       const items = bd.map(e => '<div class="mp bd"><i style="background:var(--bday)"></i><span>' + esc(e.title) + '</span></div>')
@@ -1045,7 +1053,7 @@ document.addEventListener('click', ev => {
   if (d.close !== undefined) return closeSheet();
   if (t.id === 'btnSettings' || t.id === 'gSettings') return openSettings();
   if (t.id === 'gSignIn') return signIn(false);
-  if (t.id === 'btnRefresh') return S.token ? reload() : renderGate();
+  if (t.id === 'btnRefresh') { checkUpdate(true); return S.token ? reload() : renderGate(); }
   if (t.id === 'sSave') return saveSettings();
   if (t.id === 'sOut') { try { google.accounts.oauth2.revoke(S.token.access); } catch(e){} S.token = null; LS.set('token', null); closeSheet(); return renderGate(); }
   if (t.id === 'fab') return openForm({ date: S.view === 'month' ? ymd(S.monthDate.getMonth() === new Date().getMonth() ? new Date() : new Date(S.monthDate.getFullYear(), S.monthDate.getMonth(), 1)) : undefined });
@@ -1144,6 +1152,16 @@ document.addEventListener('wheel', ev => {
   if (Math.abs(S.wheel) > 50) { animatePage(S.wheel > 0 ? 1 : -1); S.wheel = 0; S.wheelLock = Date.now() + 450; }
 }, { passive: false });
 setInterval(() => { if (S.view === 'next' && tokenValid() && !$('#sheet').classList.contains('on')) renderNext(); }, 60000);
+async function checkUpdate(loud){
+  try {
+    const t = await (await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/const VERSION = '([\d.]+)'/);
+    if (m && m[1] !== VERSION) { toast('Updating to v' + m[1] + '...'); setTimeout(() => location.reload(), 700); }
+    else if (loud) toast('Up to date (v' + VERSION + ')');
+  } catch (e) {}
+}
+setTimeout(() => checkUpdate(false), 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(false); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && tokenValid() && S.settings.calendarId) reload(); else if (!document.hidden && S.token && !tokenValid()) renderGate(); });
 
 /* ---------- start ---------- */
