@@ -205,7 +205,7 @@ body.wide .day:hover,body.wide .cell:hover,body.wide .row:hover{filter:brightnes
 
 <script>
 /*CORE-START*/
-const VERSION = '0.2.5';
+const VERSION = '0.2.6';
 const PEOPLE = [
   {id:'gareth', name:'Gareth', init:'G', col:'var(--gareth)', hex:'#3ddc84'},
   {id:'amy', name:'Amy', init:'A', col:'var(--amy)', hex:'#3aa0ff'},
@@ -272,7 +272,7 @@ function fromGoogle(g){
   let title = sh.title || g.summary || '(No title)';
   return {
     id: g.id, recurringId: g.recurringEventId || null, raw: g,
-    title, summary: g.summary || '', type: sh.type || 'event', born: sh.born || '', icon: sh.icon || '',
+    title, summary: g.summary || '', type: sh.type || 'event', born: sh.born || '', icon: sh.icon || '', termOnly: sh.termOnly === '1',
     who, allDay, start: start.getTime(), end: end.getTime(),
     location: g.location || '', mapUrl: sh.mapUrl || ((g.location || '').match(URL_RE) || [''])[0], notes: g.description || '',
     clash: false
@@ -285,7 +285,7 @@ function toGoogle(f){
     summary: summaryFor(f.title, decodeWho(who), f.type),
     location: f.location || f.mapUrl || '',
     description: f.notes || '',
-    extendedProperties: { shared: { app: 'davies-cal', who, title: f.title, icon: f.icon || '', mapUrl: f.mapUrl || '', type: f.type || 'event', born: f.born || '' } },
+    extendedProperties: { shared: { app: 'davies-cal', who, title: f.title, icon: f.icon || '', mapUrl: f.mapUrl || '', termOnly: f.termOnly ? '1' : '', type: f.type || 'event', born: f.born || '' } },
     reminders: { useDefault: false, overrides: remindersFor(f) }
   };
   if (f.allDay) {
@@ -300,7 +300,22 @@ function toGoogle(f){
   }
   const rule = f.type === 'birthday' ? REPEATS.yearly : repeatToRule(f.repeat);
   body.recurrence = rule ? [rule] : [];
+  if (rule && f.termOnly && f.exdates && f.exdates.length) body.recurrence.push(exdateLine(f.exdates));
   return body;
+}
+/* Term-time-only clubs: skip every repeat that falls inside a school holiday (written as EXDATEs, so phones skip them too). */
+function termExdates(dateStr, timeStr, rule, holidays, years){
+  if (!rule || !/FREQ=WEEKLY/.test(rule) || !holidays.length) return [];
+  const iv = +((rule.match(/INTERVAL=(\d+)/) || [])[1] || 1);
+  let d = parseYmd(dateStr); const until = addDays(d, 366 * (years || 2)).getTime(), out = [];
+  while (d.getTime() < until) {
+    const t = d.getTime();
+    if (holidays.some(h => t >= h.start && t < h.end)) out.push(ymd(d).replace(/-/g, '') + 'T' + timeStr.replace(':', '') + '00');
+    d = addDays(d, 7 * iv);
+  }
+  return out;
+}
+function exdateLine(list){ return 'EXDATE;TZID=Europe/London:' + list.join(',');
 }
 function localIso(dateStr, timeStr){ return dateStr + 'T' + timeStr + ':00'; }
 function remindersFor(f){
@@ -798,7 +813,7 @@ function openForm(opts = {}){
     title: e.title, who: e.who.slice(), type: e.type, born: e.born, icon: e.icon || '', allDay: e.allDay,
     date: ymd(new Date(e.start)), endDate: ymd(new Date(e.allDay ? e.end - DAY : e.end)),
     startTime: e.allDay ? '09:00' : fmtTime(new Date(e.start)), endTime: e.allDay ? '10:00' : fmtTime(new Date(e.end)),
-    location: e.location && e.location !== e.mapUrl ? e.location : '', mapUrl: e.mapUrl || '', notes: e.notes, repeat: 'none'
+    location: e.location && e.location !== e.mapUrl ? e.location : '', mapUrl: e.mapUrl || '', termOnly: !!e.termOnly, notes: e.notes, repeat: 'none'
   } : { title:'', who: ALL_IDS.slice(), type:'event', born:'', icon:'', allDay:false, date: day, endDate: day,
         startTime: fmtTime(base), endTime: fmtTime(new Date(base.getTime() + 3600000)), location:'', notes:'', repeat:'none' };
   S.form = { f, id: e ? e.id : null, recurringId: e ? e.recurringId : null, scope, fromShot: null };
@@ -882,7 +897,7 @@ function drawForm(){
       : '<div class="f3"><div><label class="l">Date</label><input type="date" id="fDate" value="' + f.date + '"></div><div><label class="l">Start</label><input type="time" id="fStart" value="' + f.startTime + '"></div><div><label class="l">End</label><input type="time" id="fEnd" value="' + f.endTime + '"></div></div>') +
       '<div class="f2"><div><label class="l">Repeats</label><select id="fRepeat"' + (recurringId && scope === 'one' ? ' disabled' : '') + '>' +
         ['none','daily','weekly','fortnightly','monthly','yearly'].map(r => '<option value="' + r + '"' + (f.repeat === r ? ' selected' : '') + '>' + (r === 'none' ? 'Does not repeat' : r[0].toUpperCase() + r.slice(1)) + '</option>').join('') +
-      '</select></div><div><label class="l">Location' + (f.mapUrl ? ' <span style="color:var(--ok)">+ map link</span>' : '') + '</label><div style="display:flex;gap:5px"><input id="fLoc" placeholder="Place or paste map link" value="' + esc(f.location) + '"><button class="iconbtn" id="fMapSearch" style="flex:0 0 auto;width:38px;height:38px" aria-label="Find on Google Maps">' + I.pin + '</button></div></div></div>'
+      '</select></div><div><label class="l">Location' + (f.mapUrl ? ' <span style="color:var(--ok)">+ map link</span>' : '') + '</label><div style="display:flex;gap:5px"><input id="fLoc" placeholder="Place or paste map link" value="' + esc(f.location) + '"><button class="iconbtn" id="fMapSearch" style="flex:0 0 auto;width:38px;height:38px" aria-label="Find on Google Maps">' + I.pin + '</button></div></div></div>' + (f.repeat === 'weekly' || f.repeat === 'fortnightly' ? '<label class="toggle"><input type="checkbox" id="fTerm"' + (f.termOnly ? ' checked' : '') + (recurringId && scope === 'one' ? ' disabled' : '') + '> Term time only (skips school holidays)</label>' : '')
     ) +
     '<textarea id="fNotes" rows="2" placeholder="Notes">' + esc(f.notes) + '</textarea>' +
     (clashes.length ? '<div class="warn">Heads up: clashes with ' + clashes.map(c => esc(c.title) + ' (' + dowName(new Date(c.start)) + ' ' + new Date(c.start).getDate() + ', ' + clashLabel(c) + ')').join(', ') + '. You can still save.</div>' : '') +
@@ -909,6 +924,7 @@ function readForm(){
     if (v('fStart')) f.startTime = v('fStart');
     if (v('fEnd')) f.endTime = v('fEnd');
     if (v('fRepeat')) f.repeat = v('fRepeat');
+    { const tt = $('#fTerm'); if (tt) f.termOnly = tt.checked; }
     { const raw = (v('fLoc') || '').trim(), sp = splitLocation(raw); if (sp.url) { f.mapUrl = sp.url; f.location = sp.text; } else { if (sp.text !== f.location || !raw) f.mapUrl = raw ? f.mapUrl : ''; f.location = sp.text; } }
   }
   f.notes = (v('fNotes') || '').trim();
@@ -925,9 +941,16 @@ function formClashes(){
 async function saveForm(){
   const f = readForm();
   if (!f.title) { toast('Give it a name first'); $('#fTitle').focus(); return; }
-  const body = toGoogle(f);
   const btn = $('#fSave'); btn.disabled = true; btn.textContent = 'Saving...';
+  let body;
   try {
+    f.exdates = [];
+    if (f.termOnly && !f.allDay && !(S.form.recurringId && S.form.scope === 'one')) {
+      let startDate = f.date;
+      if (S.form.recurringId) { const par = (S.parents && S.parents[S.form.recurringId]) || await fetchParent(S.form.recurringId); if (par && par.start && par.start.dateTime) startDate = par.start.dateTime.slice(0,10); }
+      f.exdates = termExdates(startDate, f.startTime, repeatToRule(f.repeat), await holidayRanges());
+    }
+    body = toGoogle(f);
     if (!S.form.id) {
       await api('/events', { method: 'POST', body: JSON.stringify(body) });
       toast('Added');
@@ -953,6 +976,11 @@ async function saveForm(){
     if (e.message !== 'signed-out') toast('Save failed: ' + e.message);
     btn.disabled = false; btn.textContent = 'Save';
   }
+}
+async function holidayRanges(){
+  const q = new URLSearchParams({ sharedExtendedProperty: 'type=holiday', singleEvents: 'true', maxResults: '250', timeMin: new Date(Date.now() - 400 * DAY).toISOString() });
+  const d = await api('/events?' + q);
+  return (d.items || []).filter(g => g.status !== 'cancelled').map(fromGoogle).map(e => ({ start: e.start, end: e.end }));
 }
 function askScope(id, action){
   const e = findEvent(id);
@@ -1052,7 +1080,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('change', ev => {
   if (ev.target.id === 'fShot' && ev.target.files && ev.target.files[0]) return readScreenshot(ev.target.files[0]);
   if (!S.form || !$('#sheet').classList.contains('on')) return;
-  if (ev.target.id === 'fAllDay' || ev.target.id === 'fDate' || ev.target.id === 'fStart' || ev.target.id === 'fEnd') { readForm(); if (ev.target.id === 'fDate' && S.form.f.endDate < S.form.f.date) S.form.f.endDate = S.form.f.date; drawForm(); }
+  if (ev.target.id === 'fRepeat' || ev.target.id === 'fAllDay' || ev.target.id === 'fDate' || ev.target.id === 'fStart' || ev.target.id === 'fEnd') { readForm(); if (ev.target.id === 'fDate' && S.form.f.endDate < S.form.f.date) S.form.f.endDate = S.form.f.date; drawForm(); }
 });
 const near = (ev, sel) => ev.target && ev.target.closest ? ev.target.closest(sel) : null;
 document.addEventListener('touchmove', ev => { if (!near(ev, '.sheet .body')) ev.preventDefault(); }, { passive: false });
