@@ -16,7 +16,7 @@
 :root{
   --bg:#1b1530; --bg2:#251d42; --card:#2f2554; --card2:#3a2e66; --ink:#fff; --ink2:#c9c1ee; --ink3:#8f86b8;
   --accent:#7c5cff; --sun:#ffcf4a; --bad:#ff5a6e; --ok:#3ddc97;
-  --gareth:#3aa0ff; --amy:#ff5fa2; --sam:#3ddc97; --charlie:#ff9f43; --all:#b18cff;
+  --hol:#22c3d6; --bday:#ff7ad9; --gareth:#3aa0ff; --amy:#ff5fa2; --sam:#3ddc97; --charlie:#ff9f43; --all:#b18cff;
   --r:16px; --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -64,7 +64,7 @@ main{flex:1 1 auto;min-height:0;position:relative}
 /* month */
 .dow{display:grid;grid-template-columns:repeat(7,1fr);font-size:10px;color:var(--ink3);text-align:center;margin-bottom:3px;flex:0 0 auto}
 .month{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(6,1fr);gap:3px;min-height:0}
-.cell{background:var(--card);border-radius:9px;padding:3px 4px;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;min-height:0}
+.cell{background:var(--card);border-radius:9px;padding:3px 4px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;min-height:0}
 .cell.out{opacity:.35}
 .cell.today{box-shadow:inset 0 0 0 2px var(--sun)}
 .cell b{font-size:12px}
@@ -128,6 +128,26 @@ label.l{font-size:11px;color:var(--ink3);display:block;margin-bottom:2px}
 @keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
 .pop{animation:pop .4s ease}
 .spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+/* categories */
+.tags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tag.hol{background:rgba(34,195,214,.2);color:#8ff0fb}
+.tag.bd{background:rgba(255,122,217,.2);color:#ffc2ef}
+.tag svg{flex:0 0 auto}
+.day.hol,.cell.hol{background:linear-gradient(135deg,rgba(34,195,214,.28),var(--card) 70%)}
+.cell.hol{box-shadow:inset 0 3px 0 var(--hol)}
+.cell.hol.today{box-shadow:inset 0 0 0 2px var(--sun),inset 0 5px 0 var(--hol)}
+.cell .bdi{display:inline-flex;color:var(--bday);margin-left:3px;vertical-align:-2px}
+.cell .ht{font-size:9px;color:#8ff0fb;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.strip{flex:0 0 auto;display:flex;gap:6px;margin-top:8px}
+.bdcard{flex:1;min-width:0;background:linear-gradient(135deg,rgba(255,122,217,.25),var(--card));border-radius:12px;padding:6px 8px;text-align:left}
+.bdcard b{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bdcard small{display:block;font-size:11px;color:var(--ink2);white-space:nowrap}
+.school{flex:0 0 auto;margin-top:8px;background:linear-gradient(135deg,rgba(34,195,214,.25),var(--card));border-radius:12px;padding:8px 10px;font-size:13px;text-align:left;width:100%;display:flex;gap:8px;align-items:center}
+.school b{color:#8ff0fb}
+.legend{display:flex;gap:10px;justify-content:center;font-size:11px;color:var(--ink3);margin-top:5px;flex:0 0 auto}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
 /* laptop / wide screens */
 body.wide #app{max-width:1320px;margin:0 auto;padding:18px 24px}
 body.wide .brand h1{font-size:24px}
@@ -146,6 +166,7 @@ body.wide .cell .mp{display:flex;align-items:center;gap:4px;font-size:11px;width
 body.wide .cell .mp i{width:6px;height:6px;border-radius:50%;flex:0 0 auto}
 body.wide .cell .mp span{overflow:hidden;text-overflow:ellipsis}
 body.wide .cell .mp.clash span{color:var(--bad)}
+body.wide .cell .mp.bd span{color:#ffc2ef}
 body.wide .sheet{left:50%;right:auto;width:520px;bottom:auto;top:50%;border-radius:22px;max-height:88vh;transform:translate(-50%,-40%);opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s}
 body.wide .sheet.on{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
 body.wide .day:hover,body.wide .cell:hover,body.wide .row:hover{filter:brightness(1.15)}
@@ -178,7 +199,7 @@ body.wide .day:hover,body.wide .cell:hover,body.wide .row:hover{filter:brightnes
 
 <script>
 /*CORE-START*/
-const VERSION = '0.1.2';
+const VERSION = '0.2.0';
 const PEOPLE = [
   {id:'gareth', name:'Gareth', init:'G', col:'var(--gareth)', hex:'#3aa0ff'},
   {id:'amy', name:'Amy', init:'A', col:'var(--amy)', hex:'#ff5fa2'},
@@ -211,7 +232,9 @@ function whoLabel(ids){
   return PEOPLE.filter(p => ids.includes(p.id)).map(p => p.name).join(', ');
 }
 function summaryFor(title, ids, type){
-  if (type === 'birthday' || isEveryone(ids)) return title;
+  if (type === 'birthday') return title;
+  if (type === 'holiday') return 'School: ' + title;
+  if (isEveryone(ids)) return title;
   return whoLabel(ids) + ': ' + title;
 }
 function repeatToRule(rep){ return REPEATS[rep] || null; }
@@ -275,9 +298,15 @@ function toGoogle(f){
 function localIso(dateStr, timeStr){ return dateStr + 'T' + timeStr + ':00'; }
 function remindersFor(f){
   if (f.type === 'birthday') return [{method:'popup', minutes: 7*1440 - 540}, {method:'popup', minutes: 15*60}];
+  if (f.type === 'holiday') return [{method:'popup', minutes: 15*60}];
   if (f.allDay) return [{method:'popup', minutes: 15*60}];
   return [{method:'popup', minutes: 1440}, {method:'popup', minutes: 60}];
 }
+function isSpecial(e){ return e.type === 'birthday' || e.type === 'holiday'; }
+function splitDay(list){
+  return { hol: list.filter(e => e.type === 'holiday'), bd: list.filter(e => e.type === 'birthday'), ev: list.filter(e => !isSpecial(e)) };
+}
+function bdName(e){ return e.title.replace(/'s birthday$/i, ''); }
 function overlaps(a, b){ return a.start < b.end && b.start < a.end; }
 function sharePerson(a, b){ return a.who.some(id => b.who.includes(id)); }
 /* Marks clash=true on timed events where a shared person is double-booked. Returns list of pairs. */
@@ -349,6 +378,8 @@ const I = {
   clock:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   note:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
   cake:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21h16v-8H4z"/><path d="M4 16c2 1.5 4 1.5 6 0s4-1.5 6 0 3 1.5 4 0"/><path d="M12 13V9M12 6v.5"/></svg>',
+  school:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg>',
+  cakeS:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 21h16v-8H4z"/><path d="M12 13V9M12 6v.5"/></svg>',
   repeat:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>'
 };
 
@@ -358,6 +389,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function dowName(d){ return DOW[(d.getDay()+6)%7]; }
+function typeColour(e){ return e.type === 'holiday' ? 'var(--hol)' : e.type === 'birthday' ? 'var(--bday)' : colourFor(e.who); }
 function colourFor(ids){ return ids.length === 1 ? PEOPLE.find(p => p.id === ids[0]).col : (isEveryone(ids) ? 'var(--all)' : 'linear-gradient(' + PEOPLE.filter(p => ids.includes(p.id)).map(p => p.hex).join(',') + ')'); }
 function avatars(ids){
   if (isEveryone(ids)) return '<span class="av" style="background:var(--all);width:auto;padding:0 7px;border-radius:11px">All</span>';
@@ -370,6 +402,7 @@ function whenText(e){
   if (e.allDay) return day + ', all day';
   return day + ', ' + fmtTime(s) + '-' + fmtTime(new Date(e.end));
 }
+function holWhen(e){ const a = new Date(e.start), b = new Date(e.end - DAY); const f = d => dowName(d) + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; return ymd(a) === ymd(b) ? f(a) : f(a) + ' to ' + f(b) + ' ' + b.getFullYear(); }
 function visibleEvents(){ return filterWho(S.events, S.filter); }
 
 /* ---------- auth ---------- */
@@ -453,66 +486,107 @@ function renderFilter(){
   $('#filter').innerHTML = PEOPLE.map(p => '<button class="chip' + (S.filter.includes(p.id) ? ' on' : '') + '" data-p="' + p.id + '" style="' + (S.filter.includes(p.id) ? 'color:' + p.col : '') + '"><span class="dot" style="background:' + p.col + '"></span>' + p.name + '</button>').join('');
 }
 function renderNext(){
-  const now = Date.now();
-  const up = visibleEvents().filter(e => e.end > now).sort((a,b) => a.start - b.start);
+  const now = Date.now(), today0 = startOfDay(new Date()).getTime();
+  const vis = visibleEvents();
+  const up = vis.filter(e => e.end > now && !isSpecial(e)).sort((a,b) => a.start - b.start);
   const el = $('#v-next');
   const hour = new Date().getHours();
   $('#greet').textContent = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  $('#ver').textContent = 'Davies family calendar \u00b7 v' + VERSION;
-  if (!up.length) { el.innerHTML = '<div class="center"><p>Nothing coming up. Tap the yellow button to add something.</p></div>'; return; }
-  const h = up[0];
+  $('#ver').textContent = 'Davies family calendar · v' + VERSION;
+  // birthdays strip
+  const bds = vis.filter(e => e.type === 'birthday' && e.start >= today0).sort((a,b) => a.start - b.start).slice(0, 3);
+  const bdHtml = bds.length ? '<div class="strip">' + bds.map(b => {
+    const days = Math.round((b.start - today0) / DAY), s = new Date(b.start), age = ageOn(b.born, b.start);
+    return '<button class="bdcard" data-ev="' + b.id + '"><b>' + I.cakeS + esc(bdName(b)) + (age ? ' (' + age + ')' : '') + '</b><small>' + s.getDate() + ' ' + MON[s.getMonth()] + ' &middot; ' + (days === 0 ? 'Today!' : days === 1 ? 'Tomorrow' : 'in ' + days + ' days') + '</small></button>';
+  }).join('') + '</div>' : '';
+  // school line
+  const hols = vis.filter(e => e.type === 'holiday' && e.end > today0).sort((a,b) => a.start - b.start);
+  let schoolHtml = '';
+  if (hols.length) {
+    const hh = hols[0], cur = hh.start <= now, last = new Date(hh.end - DAY), first = new Date(hh.start);
+    const days = Math.round((hh.start - today0) / DAY);
+    schoolHtml = '<button class="school" data-ev="' + hh.id + '">' + I.school + '<span>' + (cur
+      ? '<b>' + esc(hh.title) + '</b> until ' + dowName(last) + ' ' + last.getDate() + ' ' + MON[last.getMonth()]
+      : 'Next: <b>' + esc(hh.title) + '</b> from ' + dowName(first) + ' ' + first.getDate() + ' ' + MON[first.getMonth()] + ' (' + (days === 1 ? 'tomorrow' : days + ' days') + ')') + '</span></button>';
+  }
   const ws = startOfWeek(new Date()).getTime(), we = ws + 7*DAY;
-  const wk = visibleEvents().filter(e => e.start < we && e.end > ws && e.type !== 'birthday');
+  const wk = vis.filter(e => e.start < we && e.end > ws && !isSpecial(e));
   const wkClash = wk.filter(e => e.clash).length;
   const busy = Math.min(100, Math.round(wk.length / 20 * 100));
   const busyWord = wk.length < 6 ? 'A calm week' : wk.length < 13 ? 'A busy week' : 'A packed week';
-  const slots = Math.max(1, Math.floor(($('main').clientHeight - 236) / 54));
-  const rest = up.slice(1, 1 + slots);
+  const meter = '<div class="meter">' + busyWord + ': ' + wk.length + ' event' + (wk.length === 1 ? '' : 's') + (wkClash ? ', <b style="color:var(--bad)">' + wkClash + ' clashing</b>' : ', no clashes') + '<div class="track"><div class="fill" style="width:' + busy + '%"></div></div></div>';
+  if (!up.length) {
+    el.innerHTML = '<div class="center" style="flex:1"><p>No events coming up. Tap the yellow button to add something.</p></div>' + schoolHtml + bdHtml + meter;
+    return;
+  }
+  const h = up[0];
   el.innerHTML =
-    '<button class="hero pop" data-ev="' + h.id + '"><div class="blob"></div><div class="lbl">Next up</div><h3>' + esc(h.title) + (h.type === 'birthday' && ageOn(h.born, h.start) ? ' (' + ageOn(h.born, h.start) + ')' : '') + '</h3>' +
+    '<button class="hero pop" data-ev="' + h.id + '"><div class="blob"></div><div class="lbl">Next up</div><h3>' + esc(h.title) + '</h3>' +
     '<div class="when">' + esc(whenText(h)) + (h.location ? ' &middot; ' + esc(h.location) : '') + '</div>' +
     '<div class="count">' + (h.start <= now ? 'On now' : 'in ' + countdown(h.start - now)) + (h.clash ? ' <span style="font-size:13px;background:var(--bad);padding:2px 8px;border-radius:8px;vertical-align:middle">Clash</span>' : '') + '</div>' +
     '<div class="who">' + avatars(h.who) + '</div></button>' +
-    '<div class="list">' + rest.map(rowHtml).join('') + '</div>' +
-    '<div class="meter">' + busyWord + ': ' + wk.length + ' event' + (wk.length === 1 ? '' : 's') + (wkClash ? ', <b style="color:var(--bad)">' + wkClash + ' clashing</b>' : ', no clashes') + '<div class="track"><div class="fill" style="width:' + busy + '%"></div></div></div>';
+    schoolHtml + bdHtml +
+    '<div class="list">' + up.slice(1, 14).map(rowHtml).join('') + '</div>' + meter;
+  // drop rows that don't fit, so the screen never scrolls
+  const list = el.querySelector('.list');
+  while (list.lastElementChild && list.scrollHeight > list.clientHeight + 1) list.lastElementChild.remove();
 }
 function rowHtml(e){
   const s = new Date(e.start);
+  const sub = e.type === 'birthday' ? 'Birthday' + (ageOn(e.born, e.start) ? ', turns ' + ageOn(e.born, e.start) : '')
+    : e.type === 'holiday' ? 'School holiday &middot; ' + esc(whoLabel(e.who))
+    : (e.allDay ? 'All day' : fmtTime(s)) + ' &middot; ' + esc(whoLabel(e.who)) + (e.location ? ' &middot; ' + esc(e.location) : '');
   return '<button class="row" data-ev="' + e.id + '"><div class="d"><b>' + s.getDate() + '</b><span>' + dowName(s) + '</span></div>' +
-    '<div class="pill" style="align-self:stretch"><span class="bar" style="background:' + colourFor(e.who) + '"></span></div>' +
-    '<div class="m"><div' + (e.clash ? ' style="color:var(--bad)"' : '') + '>' + esc(e.title) + (e.clash ? ' (clash)' : '') + '</div><div class="s">' + (e.allDay ? 'All day' : fmtTime(s)) + ' &middot; ' + esc(whoLabel(e.who)) + (e.location ? ' &middot; ' + esc(e.location) : '') + '</div></div></button>';
+    '<div class="pill" style="align-self:stretch"><span class="bar" style="background:' + typeColour(e) + '"></span></div>' +
+    '<div class="m"><div' + (e.clash ? ' style="color:var(--bad)"' : '') + '>' + (e.type === 'birthday' ? '<span style="color:var(--bday);display:inline-block;vertical-align:-1px;margin-right:4px">' + I.cakeS + '</span>' : '') + esc(e.title) + (e.clash ? ' (clash)' : '') + '</div><div class="s">' + sub + '</div></div></button>';
 }
 function renderWeek(){
   const ws = S.weekStart, today = ymd(new Date());
   const we = addDays(ws, 6);
   const title = ws.getDate() + ' ' + MON[ws.getMonth()] + ' - ' + we.getDate() + ' ' + MON[we.getMonth()];
-  const ev = visibleEvents();
+  const all = visibleEvents();
   let rows = '';
-  const rowH = ($('main').clientHeight - 40) / 7;
-  const maxPills = isWide() ? Math.max(2, Math.floor((rowH - 10) / 19) * 3) : Math.max(1, Math.floor((rowH - 10) / 17));
+  const rowH = ($('main').clientHeight - 60) / 7;
   for (let i = 0; i < 7; i++) {
-    const d = addDays(ws, i), list = eventsOnDay(ev, d);
-    const shown = list.slice(0, list.length > maxPills ? maxPills - 1 : maxPills);
-    rows += '<button class="day' + (ymd(d) === today ? ' today' : '') + '" data-day="' + ymd(d) + '"><div class="dl"><span>' + DOW[i] + '</span><b>' + d.getDate() + '</b></div><div class="evs">' +
-      (list.length ? shown.map(e => '<div class="pill' + (e.clash ? ' clash' : '') + '"><span class="bar" style="background:' + colourFor(e.who) + '"></span><span class="t">' + (e.allDay ? 'All day' : fmtTime(new Date(e.start))) + '</span><span class="n">' + esc(e.title) + '</span></div>').join('') +
-        (list.length > shown.length ? '<div class="more">+' + (list.length - shown.length) + ' more</div>' : '') : '<div class="empty">Free</div>') +
+    const d = addDays(ws, i), { hol, bd, ev } = splitDay(eventsOnDay(all, d));
+    const tags = hol.map(e => '<span class="tag hol">' + I.school + esc(e.title) + '</span>').join('') + bd.map(e => '<span class="tag bd">' + I.cakeS + esc(bdName(e)) + '</span>').join('');
+    const room = rowH - 10 - (tags ? 19 : 0);
+    const maxPills = isWide() ? Math.max(1, Math.floor(room / 19) * 3) : Math.max(tags ? 0 : 1, Math.floor(room / 17));
+    const shown = ev.slice(0, ev.length > maxPills ? Math.max(0, maxPills - 1) : maxPills);
+    rows += '<button class="day' + (ymd(d) === today ? ' today' : '') + (hol.length ? ' hol' : '') + '" data-day="' + ymd(d) + '"><div class="dl"><span>' + DOW[i] + '</span><b>' + d.getDate() + '</b></div><div class="evs">' +
+      (tags ? '<div class="tags">' + tags + '</div>' : '') +
+      shown.map(e => '<div class="pill' + (e.clash ? ' clash' : '') + '"><span class="bar" style="background:' + colourFor(e.who) + '"></span><span class="t">' + (e.allDay ? 'All day' : fmtTime(new Date(e.start))) + '</span><span class="n">' + esc(e.title) + '</span></div>').join('') +
+      (ev.length > shown.length ? '<div class="more">+' + (ev.length - shown.length) + ' more</div>' : '') +
+      (!ev.length && !tags ? '<div class="empty">Free</div>' : '') +
       '</div></button>';
   }
-  $('#v-week').innerHTML = '<div class="navrow"><button class="navbtn" data-nav="-1">' + I.left + '</button><h2>' + title + '</h2><button class="navbtn" data-nav="1">' + I.right + '</button></div><div class="week">' + rows + '</div>';
+  $('#v-week').innerHTML = '<div class="navrow"><button class="navbtn" data-nav="-1">' + I.left + '</button><h2>' + title + '</h2><button class="navbtn" data-nav="1">' + I.right + '</button></div><div class="week">' + rows + '</div>' + legendHtml();
+}
+function legendHtml(){
+  return '<div class="legend"><span><i style="background:var(--hol)"></i>School holiday</span><span><i style="background:var(--bday)"></i>Birthday</span><span><i style="background:var(--all)"></i>Event</span></div>';
 }
 function renderMonth(){
   const md = S.monthDate, gs = startOfMonthGrid(md), today = ymd(new Date());
-  const wide = isWide(), maxT = Math.max(1, Math.floor((($('main').clientHeight - 60) / 6 - 24) / 15));
-  const ev = visibleEvents();
+  const wide = isWide(), maxT = Math.max(1, Math.floor((($('main').clientHeight - 80) / 6 - 26) / 15));
+  const all = visibleEvents();
   let cells = '';
   for (let i = 0; i < 42; i++) {
-    const d = addDays(gs, i), list = eventsOnDay(ev, d);
-    cells += '<button class="cell' + (d.getMonth() !== md.getMonth() ? ' out' : '') + (ymd(d) === today ? ' today' : '') + '" data-day="' + ymd(d) + '"><b>' + d.getDate() + '</b><div class="dots">' +
-      (wide ? '' : list.slice(0, 6).map(e => '<i class="' + (e.clash ? 'clash' : '') + '" style="background:' + (e.who.length === 1 ? PEOPLE.find(p => p.id === e.who[0]).col : 'var(--all)') + '"></i>').join('')) + '</div>' +
-      (wide ? list.slice(0, list.length > maxT ? maxT - 1 : maxT).map(e => '<div class="mp' + (e.clash ? ' clash' : '') + '"><i style="background:' + (e.who.length === 1 ? PEOPLE.find(p => p.id === e.who[0]).col : 'var(--all)') + '"></i><span>' + (e.allDay ? '' : fmtTime(new Date(e.start)) + ' ') + esc(e.title) + '</span></div>').join('') + (list.length > maxT ? '<div class="more">+' + (list.length - maxT + 1) + ' more</div>' : '') : '') + '</button>';
+    const d = addDays(gs, i), { hol, bd, ev } = splitDay(eventsOnDay(all, d));
+    const showHolName = hol.length && (i % 7 === 0 || ymd(new Date(hol[0].start)) === ymd(d));
+    const dotCol = e => e.who.length === 1 ? PEOPLE.find(p => p.id === e.who[0]).col : 'var(--all)';
+    let inner = '';
+    if (wide) {
+      const items = bd.map(e => '<div class="mp bd"><i style="background:var(--bday)"></i><span>' + esc(e.title) + '</span></div>')
+        .concat(ev.map(e => '<div class="mp' + (e.clash ? ' clash' : '') + '"><i style="background:' + dotCol(e) + '"></i><span>' + (e.allDay ? '' : fmtTime(new Date(e.start)) + ' ') + esc(e.title) + '</span></div>'));
+      const lim = Math.max(1, maxT - (showHolName ? 1 : 0));
+      inner = (showHolName ? '<div class="ht">' + esc(hol[0].title) + '</div>' : '') + items.slice(0, items.length > lim ? lim - 1 : lim).join('') + (items.length > lim ? '<div class="more">+' + (items.length - lim + 1) + ' more</div>' : '');
+    } else {
+      inner = '<div class="dots">' + ev.slice(0, 6).map(e => '<i class="' + (e.clash ? 'clash' : '') + '" style="background:' + dotCol(e) + '"></i>').join('') + '</div>';
+    }
+    cells += '<button class="cell' + (d.getMonth() !== md.getMonth() ? ' out' : '') + (ymd(d) === today ? ' today' : '') + (hol.length ? ' hol' : '') + '" data-day="' + ymd(d) + '"><b>' + d.getDate() + (bd.length ? '<span class="bdi">' + I.cakeS + '</span>' : '') + '</b>' + inner + '</button>';
   }
   $('#v-month').innerHTML = '<div class="navrow"><button class="navbtn" data-nav="-1">' + I.left + '</button><h2>' + ['January','February','March','April','May','June','July','August','September','October','November','December'][md.getMonth()] + ' ' + md.getFullYear() + '</h2><button class="navbtn" data-nav="1">' + I.right + '</button></div>' +
-    '<div class="dow">' + DOW.map(d => '<span>' + d + '</span>').join('') + '</div><div class="month">' + cells + '</div>';
+    '<div class="dow">' + DOW.map(d => '<span>' + d + '</span>').join('') + '</div><div class="month">' + cells + '</div>' + legendHtml();
 }
 
 /* ---------- sheets ---------- */
@@ -538,7 +612,8 @@ function openDetail(id){
   openSheet('<div class="top"><h3>' + esc(e.title) + (e.type === 'birthday' && ageOn(e.born, e.start) ? ' (' + ageOn(e.born, e.start) + ')' : '') + '</h3><button class="iconbtn" data-close>' + I.close + '</button></div>' +
     '<div class="body">' +
     '<div class="who" style="justify-content:flex-start">' + avatars(e.who) + '<span style="font-size:13px;color:var(--ink2);align-self:center;margin-left:4px">' + esc(whoLabel(e.who)) + '</span></div>' +
-    '<div class="kv">' + (e.type === 'birthday' ? I.cake : I.clock) + '<div>' + esc(whenText(e)) + (rep ? ' <span style="color:var(--ink3)">&middot; ' + rep + '</span>' : '') + '</div></div>' +
+    (isSpecial(e) ? '<div><span class="tag ' + (e.type === 'holiday' ? 'hol' : 'bd') + '">' + (e.type === 'holiday' ? I.school + 'School holiday' : I.cakeS + 'Birthday') + '</span></div>' : '') +
+    '<div class="kv">' + (e.type === 'birthday' ? I.cake : I.clock) + '<div>' + esc(e.type === 'holiday' ? holWhen(e) : whenText(e)) + (rep ? ' <span style="color:var(--ink3)">&middot; ' + rep + '</span>' : '') + '</div></div>' +
     (clashes.length ? '<div class="warn">Clashes with: ' + clashes.map(c => esc(c.title) + ' (' + fmtTime(new Date(c.start)) + ')').join(', ') + '</div>' : '') +
     (e.location ? '<div class="kv">' + I.pin + '<div>' + esc(e.location) + '</div></div><div class="maps"><a href="' + links.apple + '" target="_blank" rel="noopener">Apple Maps</a><a href="' + links.google + '" target="_blank" rel="noopener">Google Maps</a></div>' : '') +
     (e.notes ? '<div class="kv">' + I.note + '<div style="white-space:pre-wrap">' + esc(e.notes) + '</div></div>' : '') +
@@ -571,16 +646,18 @@ async function fetchParent(id){
 }
 function drawForm(){
   const { f, id, recurringId, scope } = S.form;
-  const isBday = f.type === 'birthday';
+  const isBday = f.type === 'birthday', isHol = f.type === 'holiday';
   const clashes = formClashes();
-  openSheet('<div class="top"><h3>' + (id ? 'Edit' : 'New') + (isBday ? ' birthday' : ' event') + (recurringId ? (scope === 'all' ? ' (all repeats)' : ' (this one)') : '') + '</h3><button class="iconbtn" data-close>' + I.close + '</button></div>' +
+  openSheet('<div class="top"><h3>' + (id ? 'Edit' : 'New') + (isBday ? ' birthday' : isHol ? ' school holiday' : ' event') + (recurringId ? (scope === 'all' ? ' (all repeats)' : ' (this one)') : '') + '</h3><button class="iconbtn" data-close>' + I.close + '</button></div>' +
     '<div class="body">' +
-    '<div class="seg" style="margin:0"><button data-type="event" class="' + (!isBday ? 'on' : '') + '">Event</button><button data-type="birthday" class="' + (isBday ? 'on' : '') + '">Birthday</button></div>' +
-    '<input id="fTitle" placeholder="' + (isBday ? "Whose birthday? e.g. Nana's birthday" : 'What is it?') + '" value="' + esc(f.title) + '" maxlength="80">' +
+    '<div class="seg" style="margin:0"><button data-type="event" class="' + (!isBday && !isHol ? 'on' : '') + '">Event</button><button data-type="birthday" class="' + (isBday ? 'on' : '') + '" style="' + (isBday ? 'background:var(--bday);color:#1b1530' : '') + '">Birthday</button><button data-type="holiday" class="' + (isHol ? 'on' : '') + '" style="' + (isHol ? 'background:var(--hol);color:#1b1530' : '') + '">School holiday</button></div>' +
+    '<input id="fTitle" placeholder="' + (isBday ? "Whose birthday? e.g. Nana's birthday" : isHol ? 'e.g. Easter holiday' : 'What is it?') + '" value="' + esc(f.title) + '" maxlength="80">' +
     '<div class="who"><button data-who="all" class="' + (isEveryone(f.who) ? 'on' : '') + '" style="' + (isEveryone(f.who) ? 'color:var(--all)' : '') + '">All</button>' +
       PEOPLE.map(p => { const on = !isEveryone(f.who) && f.who.includes(p.id); return '<button data-who="' + p.id + '" class="' + (on ? 'on' : '') + '" style="' + (on ? 'color:' + p.col : '') + '">' + p.name + '</button>'; }).join('') + '</div>' +
     (isBday ?
       '<div class="f2"><div><label class="l">Date</label><input type="date" id="fDate" value="' + f.date + '"></div><div><label class="l">Year born (optional)</label><input id="fBorn" inputmode="numeric" maxlength="4" value="' + esc(f.born) + '"></div></div>'
+    : isHol ?
+      '<div class="f2"><div><label class="l">First day off</label><input type="date" id="fDate" value="' + f.date + '"></div><div><label class="l">Last day off</label><input type="date" id="fEndDate" value="' + f.endDate + '"></div></div>'
     :
       '<label class="toggle"><input type="checkbox" id="fAllDay"' + (f.allDay ? ' checked' : '') + '> All day</label>' +
       (f.allDay ?
@@ -599,6 +676,7 @@ function readForm(){
   f.title = (v('fTitle') || '').trim();
   if (v('fDate')) f.date = v('fDate');
   if (f.type === 'birthday') { f.allDay = true; f.endDate = f.date; f.born = (v('fBorn') || '').replace(/\D/g,''); f.repeat = 'yearly'; }
+  else if (f.type === 'holiday') { f.allDay = true; if (v('fEndDate')) f.endDate = v('fEndDate'); if (f.endDate < f.date) f.endDate = f.date; f.repeat = 'none'; f.location = ''; }
   else {
     const ad = $('#fAllDay'); f.allDay = ad ? ad.checked : f.allDay;
     if (v('fEndDate')) f.endDate = v('fEndDate');
@@ -612,7 +690,7 @@ function readForm(){
 }
 function formClashes(){
   const f = S.form.f;
-  if (f.type === 'birthday' || f.allDay) return [];
+  if (isSpecial(f) || f.allDay) return [];
   const s = new Date(f.date + 'T' + f.startTime).getTime();
   let e = new Date(f.date + 'T' + f.endTime).getTime(); if (e <= s) e += DAY;
   return clashesFor({ start: s, end: e, allDay: false, who: f.who }, S.events, S.form.id);
@@ -732,7 +810,7 @@ document.addEventListener('click', ev => {
   if (d.del) { const e = findEvent(d.del); return e.recurringId ? askScope(e.id, 'del') : confirmDelete(e.id, 'one'); }
   if (d.scope) { const [a, sc, id] = d.scope.split('|'); return a === 'edit' ? openForm({ id, scope: sc }) : confirmDelete(id, sc); }
   if (d.dodel) { const [sc, id] = d.dodel.split('|'); return doDelete(sc, id); }
-  if (d.type) { readForm(); S.form.f.type = d.type; if (d.type === 'birthday') S.form.f.who = ALL_IDS.slice(); return drawForm(); }
+  if (d.type) { readForm(); const f = S.form.f; f.type = d.type; if (d.type === 'birthday') f.who = ALL_IDS.slice(); if (d.type === 'holiday') { f.who = ['sam','charlie']; f.allDay = true; f.repeat = 'none'; } if (d.type === 'event') f.allDay = false; return drawForm(); }
   if (d.who) {
     readForm(); const f = S.form.f;
     if (d.who === 'all') f.who = ALL_IDS.slice();
