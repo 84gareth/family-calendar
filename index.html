@@ -157,7 +157,7 @@ label.l{font-size:11px;color:var(--ink3);display:block;margin-bottom:2px}
 
 <script>
 /*CORE-START*/
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const PEOPLE = [
   {id:'gareth', name:'Gareth', init:'G', col:'var(--gareth)', hex:'#3aa0ff'},
   {id:'amy', name:'Amy', init:'A', col:'var(--amy)', hex:'#ff5fa2'},
@@ -721,6 +721,13 @@ setInterval(() => { if (S.view === 'next' && tokenValid() && !$('#sheet').classL
 document.addEventListener('visibilitychange', () => { if (!document.hidden && tokenValid() && S.settings.calendarId) reload(); else if (!document.hidden && S.token && !tokenValid()) renderGate(); });
 
 /* ---------- start ---------- */
+// One-tap setup: #cal=...&maps=...&home=... fills Settings on this device, then is removed from the address bar.
+(function(){
+  if (!location.hash || location.hash.length < 3) return;
+  const h = new URLSearchParams(location.hash.slice(1)); let changed = false;
+  [['cal','calendarId'],['client','clientId'],['maps','mapsKey'],['home','home']].forEach(([k, f]) => { const v = h.get(k); if (v) { S.settings[f] = v.trim(); changed = true; } });
+  if (changed) { LS.set('settings', S.settings); history.replaceState(null, '', location.pathname + location.search); setTimeout(() => toast('Settings saved on this device'), 400); }
+})();
 $('#ver').textContent = 'Davies family calendar \u00b7 v' + VERSION;
 $('#fab').innerHTML = I.plus;
 $('#btnSettings').innerHTML = I.cog;
