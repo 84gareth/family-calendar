@@ -205,7 +205,7 @@ body.wide .day:hover,body.wide .cell:hover,body.wide .row:hover{filter:brightnes
 
 <script>
 /*CORE-START*/
-const VERSION = '0.2.3';
+const VERSION = '0.2.5';
 const PEOPLE = [
   {id:'gareth', name:'Gareth', init:'G', col:'var(--gareth)', hex:'#3ddc84'},
   {id:'amy', name:'Amy', init:'A', col:'var(--amy)', hex:'#3aa0ff'},
@@ -274,7 +274,7 @@ function fromGoogle(g){
     id: g.id, recurringId: g.recurringEventId || null, raw: g,
     title, summary: g.summary || '', type: sh.type || 'event', born: sh.born || '', icon: sh.icon || '',
     who, allDay, start: start.getTime(), end: end.getTime(),
-    location: g.location || '', notes: g.description || '',
+    location: g.location || '', mapUrl: sh.mapUrl || ((g.location || '').match(URL_RE) || [''])[0], notes: g.description || '',
     clash: false
   };
 }
@@ -283,9 +283,9 @@ function toGoogle(f){
   const who = encodeWho(f.who);
   const body = {
     summary: summaryFor(f.title, decodeWho(who), f.type),
-    location: f.location || '',
+    location: f.location || f.mapUrl || '',
     description: f.notes || '',
-    extendedProperties: { shared: { app: 'davies-cal', who, title: f.title, icon: f.icon || '', type: f.type || 'event', born: f.born || '' } },
+    extendedProperties: { shared: { app: 'davies-cal', who, title: f.title, icon: f.icon || '', mapUrl: f.mapUrl || '', type: f.type || 'event', born: f.born || '' } },
     reminders: { useDefault: false, overrides: remindersFor(f) }
   };
   if (f.allDay) {
@@ -317,23 +317,30 @@ function bdName(e){ return e.title.replace(/'s birthday$/i, ''); }
 function overlaps(a, b){ return a.start < b.end && b.start < a.end; }
 function sharePerson(a, b){ return a.who.some(id => b.who.includes(id)); }
 /* Marks clash=true on timed events where a shared person is double-booked. Returns list of pairs. */
+/* Clash = the same person in two places at once. Birthdays and school holidays never clash.
+   All-day events (trips, days out) clash with anything else that person has on those days,
+   except travel (plane icon), which is usually part of the trip. */
+function canClash(a, b){
+  if (isSpecial(a) || isSpecial(b) || a.id === b.id) return false;
+  if (!overlaps(a, b) || !sharePerson(a, b)) return false;
+  if (a.allDay !== b.allDay) { const timed = a.allDay ? b : a; if (iconOf(timed) === 'plane') return false; }
+  return true;
+}
 function markClashes(events){
-  const timed = events.filter(e => !e.allDay).sort((x,y) => x.start - y.start);
-  timed.forEach(e => e.clash = false);
+  const list = events.filter(e => !isSpecial(e)).sort((x,y) => x.start - y.start);
+  events.forEach(e => e.clash = false);
   const pairs = [];
-  for (let i = 0; i < timed.length; i++) {
-    for (let j = i+1; j < timed.length && timed[j].start < timed[i].end; j++) {
-      if (overlaps(timed[i], timed[j]) && sharePerson(timed[i], timed[j])) {
-        timed[i].clash = timed[j].clash = true; pairs.push([timed[i], timed[j]]);
-      }
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i+1; j < list.length && list[j].start < list[i].end; j++) {
+      if (canClash(list[i], list[j])) { list[i].clash = list[j].clash = true; pairs.push([list[i], list[j]]); }
     }
   }
   return pairs;
 }
 function clashesFor(candidate, events, ignoreId){
-  if (candidate.allDay) return [];
-  return events.filter(e => !e.allDay && e.id !== ignoreId && overlaps(candidate, e) && sharePerson(candidate, e));
+  return events.filter(e => e.id !== ignoreId && canClash(Object.assign({ id: '__new__' }, candidate), e));
 }
+function clashLabel(c){ return c.allDay ? 'all day' : fmtTime(new Date(c.start)); }
 function eventsOnDay(events, day){
   const s = startOfDay(day).getTime(), e = s + DAY;
   return events.filter(ev => ev.start < e && ev.end > s)
@@ -353,9 +360,22 @@ function countdown(ms){
   const d = Math.floor(h/24);
   return d + (d === 1 ? ' day' : ' days');
 }
-function mapLinks(loc){
-  const q = encodeURIComponent(loc);
-  return { apple: 'https://maps.apple.com/?daddr=' + q, google: 'https://www.google.com/maps/dir/?api=1&destination=' + q };
+const URL_RE = /https?:\/\/[^\s"'<>]+/i;
+/* Location box takes an address, a place name, or a pasted Google Maps share (name + link). */
+function splitLocation(raw){
+  raw = String(raw || '').trim();
+  const m = raw.match(URL_RE);
+  if (!m) return { text: raw, url: '' };
+  const text = raw.replace(m[0], ' ').replace(/\s+/g, ' ').replace(/^[\s,\-|]+|[\s,\-|]+$/g, '');
+  return { text, url: m[0] };
+}
+function mapLinks(loc, url){
+  const text = loc && !URL_RE.test(loc) ? loc : '';
+  const q = encodeURIComponent(text);
+  return {
+    apple: text ? 'https://maps.apple.com/?daddr=' + q : '',
+    google: url || (text ? 'https://www.google.com/maps/dir/?api=1&destination=' + q : (loc || ''))
+  };
 }
 /* ---- screenshot text -> event fields (UK dates, am/pm or 24h times) ---- */
 const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
@@ -474,14 +494,17 @@ const LS = {
   set(k, v){ try { localStorage.setItem('dfc.' + k, JSON.stringify(v)); } catch(e){} }
 };
 const DEFAULT_CLIENT_ID = '147631818118-b5s8r6nj8e1aruairpjd96n90dsgjbt2.apps.googleusercontent.com';
+const DEFAULT_CALENDAR_ID = '53b875e9e3380bc1912967665e317a350a820fba48c859e6d13bc3e266950292@group.calendar.google.com';
 const S = {
-  settings: Object.assign({ calendarId:'', clientId: DEFAULT_CLIENT_ID, mapsKey:'', home:'' }, LS.get('settings', {})),
+  settings: Object.assign({ calendarId: DEFAULT_CALENDAR_ID, clientId: DEFAULT_CLIENT_ID, mapsKey:'', home:'' }, LS.get('settings', {})),
   token: LS.get('token', null),
   events: [], range: null, view: 'next', filter: [],
   weekStart: startOfWeek(new Date()), monthDate: new Date(),
   tokenClient: null, loading: false
 };
 
+if (!S.settings.calendarId) S.settings.calendarId = DEFAULT_CALENDAR_ID;
+if (!S.settings.clientId) S.settings.clientId = DEFAULT_CLIENT_ID;
 /* ---------- icons ---------- */
 const I = {
   plus:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -752,7 +775,7 @@ function openDay(dateStr, page = 0){
 
 function openDetail(id){
   const e = findEvent(id); if (!e) return;
-  const links = e.location ? mapLinks(e.location) : null;
+  const links = (e.location || e.mapUrl) ? mapLinks(e.location, e.mapUrl) : null;
   const rep = e.recurringId ? 'Repeats' : '';
   const clashes = e.clash ? clashesFor(e, S.events, e.id) : [];
   openSheet('<div class="top"><h3>' + icoInline(e, 18) + esc(e.title) + (e.type === 'birthday' && ageOn(e.born, e.start) ? ' (' + ageOn(e.born, e.start) + ')' : '') + '</h3><button class="iconbtn" data-close>' + I.close + '</button></div>' +
@@ -760,8 +783,8 @@ function openDetail(id){
     '<div class="who" style="justify-content:flex-start">' + avatars(e.who) + '<span style="font-size:13px;color:var(--ink2);align-self:center;margin-left:4px">' + esc(whoLabel(e.who)) + '</span></div>' +
     (isSpecial(e) ? '<div><span class="tag ' + (e.type === 'holiday' ? 'hol' : 'bd') + '">' + (e.type === 'holiday' ? I.school + 'School holiday' : I.cakeS + 'Birthday') + '</span></div>' : '') +
     '<div class="kv">' + (e.type === 'birthday' ? I.cake : I.clock) + '<div>' + esc(e.type === 'holiday' ? holWhen(e) : whenText(e)) + (rep ? ' <span style="color:var(--ink3)">&middot; ' + rep + '</span>' : '') + '</div></div>' +
-    (clashes.length ? '<div class="warn">Clashes with: ' + clashes.map(c => esc(c.title) + ' (' + fmtTime(new Date(c.start)) + ')').join(', ') + '</div>' : '') +
-    (e.location ? '<div class="kv">' + I.pin + '<div>' + esc(e.location) + '</div></div><div class="maps"><a href="' + links.apple + '" target="_blank" rel="noopener">Apple Maps</a><a href="' + links.google + '" target="_blank" rel="noopener">Google Maps</a></div>' : '') +
+    (clashes.length ? '<div class="warn">Clashes with: ' + clashes.map(c => esc(c.title) + ' (' + dowName(new Date(c.start)) + ' ' + new Date(c.start).getDate() + ', ' + clashLabel(c) + ')').join(', ') + '</div>' : '') +
+    (links ? '<div class="kv">' + I.pin + '<div>' + esc(e.location && e.location !== e.mapUrl ? e.location : 'Map link saved') + '</div></div><div class="maps">' + (links.apple ? '<a href="' + links.apple + '" target="_blank" rel="noopener">Apple Maps</a>' : '') + '<a href="' + esc(links.google) + '" target="_blank" rel="noopener">Google Maps</a></div>' : '') +
     (e.notes ? '<div class="kv">' + I.note + '<div style="white-space:pre-wrap">' + esc(e.notes) + '</div></div>' : '') +
     '</div><div class="btns"><button class="btn bad" data-del="' + e.id + '">Delete</button><button class="btn pri" data-edit="' + e.id + '">Edit</button></div>');
 }
@@ -775,7 +798,7 @@ function openForm(opts = {}){
     title: e.title, who: e.who.slice(), type: e.type, born: e.born, icon: e.icon || '', allDay: e.allDay,
     date: ymd(new Date(e.start)), endDate: ymd(new Date(e.allDay ? e.end - DAY : e.end)),
     startTime: e.allDay ? '09:00' : fmtTime(new Date(e.start)), endTime: e.allDay ? '10:00' : fmtTime(new Date(e.end)),
-    location: e.location, notes: e.notes, repeat: 'none'
+    location: e.location && e.location !== e.mapUrl ? e.location : '', mapUrl: e.mapUrl || '', notes: e.notes, repeat: 'none'
   } : { title:'', who: ALL_IDS.slice(), type:'event', born:'', icon:'', allDay:false, date: day, endDate: day,
         startTime: fmtTime(base), endTime: fmtTime(new Date(base.getTime() + 3600000)), location:'', notes:'', repeat:'none' };
   S.form = { f, id: e ? e.id : null, recurringId: e ? e.recurringId : null, scope, fromShot: null };
@@ -859,10 +882,10 @@ function drawForm(){
       : '<div class="f3"><div><label class="l">Date</label><input type="date" id="fDate" value="' + f.date + '"></div><div><label class="l">Start</label><input type="time" id="fStart" value="' + f.startTime + '"></div><div><label class="l">End</label><input type="time" id="fEnd" value="' + f.endTime + '"></div></div>') +
       '<div class="f2"><div><label class="l">Repeats</label><select id="fRepeat"' + (recurringId && scope === 'one' ? ' disabled' : '') + '>' +
         ['none','daily','weekly','fortnightly','monthly','yearly'].map(r => '<option value="' + r + '"' + (f.repeat === r ? ' selected' : '') + '>' + (r === 'none' ? 'Does not repeat' : r[0].toUpperCase() + r.slice(1)) + '</option>').join('') +
-      '</select></div><div><label class="l">Location</label><input id="fLoc" placeholder="Address or place" value="' + esc(f.location) + '"></div></div>'
+      '</select></div><div><label class="l">Location' + (f.mapUrl ? ' <span style="color:var(--ok)">+ map link</span>' : '') + '</label><div style="display:flex;gap:5px"><input id="fLoc" placeholder="Place or paste map link" value="' + esc(f.location) + '"><button class="iconbtn" id="fMapSearch" style="flex:0 0 auto;width:38px;height:38px" aria-label="Find on Google Maps">' + I.pin + '</button></div></div></div>'
     ) +
     '<textarea id="fNotes" rows="2" placeholder="Notes">' + esc(f.notes) + '</textarea>' +
-    (clashes.length ? '<div class="warn">Heads up: clashes with ' + clashes.map(c => esc(c.title) + ' (' + fmtTime(new Date(c.start)) + ')').join(', ') + '. You can still save.</div>' : '') +
+    (clashes.length ? '<div class="warn">Heads up: clashes with ' + clashes.map(c => esc(c.title) + ' (' + dowName(new Date(c.start)) + ' ' + new Date(c.start).getDate() + ', ' + clashLabel(c) + ')').join(', ') + '. You can still save.</div>' : '') +
     '</div><div class="btns"><button class="btn" data-close>Cancel</button><button class="btn pri" id="fSave">Save</button></div>');
 }
 function drawIconPicker(){
@@ -886,17 +909,18 @@ function readForm(){
     if (v('fStart')) f.startTime = v('fStart');
     if (v('fEnd')) f.endTime = v('fEnd');
     if (v('fRepeat')) f.repeat = v('fRepeat');
-    f.location = (v('fLoc') || '').trim();
+    { const raw = (v('fLoc') || '').trim(), sp = splitLocation(raw); if (sp.url) { f.mapUrl = sp.url; f.location = sp.text; } else { if (sp.text !== f.location || !raw) f.mapUrl = raw ? f.mapUrl : ''; f.location = sp.text; } }
   }
   f.notes = (v('fNotes') || '').trim();
   return f;
 }
 function formClashes(){
   const f = S.form.f;
-  if (isSpecial(f) || f.allDay) return [];
+  if (isSpecial(f)) return [];
+  if (f.allDay) { const s = parseYmd(f.date).getTime(), e = addDays(parseYmd(f.endDate >= f.date ? f.endDate : f.date), 1).getTime(); return clashesFor({ start: s, end: e, allDay: true, who: f.who, type: f.type, title: f.title, icon: f.icon }, S.events, S.form.id); }
   const s = new Date(f.date + 'T' + f.startTime).getTime();
   let e = new Date(f.date + 'T' + f.endTime).getTime(); if (e <= s) e += DAY;
-  return clashesFor({ start: s, end: e, allDay: false, who: f.who }, S.events, S.form.id);
+  return clashesFor({ start: s, end: e, allDay: false, who: f.who, type: f.type, title: f.title, icon: f.icon }, S.events, S.form.id);
 }
 async function saveForm(){
   const f = readForm();
@@ -961,7 +985,7 @@ function openSettings(){
 }
 function saveSettings(){
   const old = S.settings.clientId;
-  S.settings = { calendarId: $('#sCal').value.trim(), clientId: $('#sClient').value.trim(), mapsKey: $('#sMaps').value.trim(), home: $('#sHome').value.trim() };
+  S.settings = { calendarId: $('#sCal').value.trim() || DEFAULT_CALENDAR_ID, clientId: $('#sClient').value.trim() || DEFAULT_CLIENT_ID, mapsKey: $('#sMaps').value.trim(), home: $('#sHome').value.trim() };
   LS.set('settings', S.settings);
   closeSheet();
   if (old !== S.settings.clientId) { S.tokenClient = null; initAuth(); }
@@ -973,7 +997,7 @@ function renderGate(){
   const needCal = !S.settings.calendarId;
   $('#signedIn').style.display = 'none';
   $('#gate').style.display = 'flex';
-  $('#gate').innerHTML = '<svg width="84" height="84" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7c5cff"/><rect x="12" y="18" width="40" height="34" rx="6" fill="#fff"/><rect x="12" y="18" width="40" height="10" rx="4" fill="#ffcf4a"/><circle cx="22" cy="40" r="4" fill="#3aa0ff"/><circle cx="32" cy="40" r="4" fill="#ff5fa2"/><circle cx="42" cy="40" r="4" fill="#3ddc97"/></svg>' +
+  $('#gate').innerHTML = '<svg width="84" height="84" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7c5cff"/><rect x="14" y="15" width="36" height="36" rx="7" fill="#fff"/><rect x="14" y="15" width="36" height="11" rx="5" fill="#b18cff"/><rect x="22" y="11" width="4" height="8" rx="2" fill="#2b1a5a"/><rect x="38" y="11" width="4" height="8" rx="2" fill="#2b1a5a"/><rect x="18" y="30" width="6" height="6" rx="2" fill="#3ddc84"/><rect x="26" y="30" width="6" height="6" rx="2" fill="#3aa0ff"/><rect x="34" y="30" width="6" height="6" rx="2" fill="#ff4f5e"/><rect x="42" y="30" width="6" height="6" rx="2" fill="#ffd23f"/><rect x="26" y="39" width="6" height="6" rx="2" fill="#22c3d6"/><rect x="34" y="39" width="6" height="6" rx="2" fill="#ff7ad9"/></svg>' +
     '<h2 style="margin:0">Davies Family Calendar</h2>' +
     (needCal ? '<p>First, paste your Calendar ID into Settings.</p><button class="btn pri" style="flex:0;padding:12px 28px" id="gSettings">Open Settings</button>'
              : '<p>Sign in with Google to see the family calendar.</p><button class="btn pri" style="flex:0;padding:12px 28px" id="gSignIn">Sign in with Google</button>');
@@ -1010,6 +1034,7 @@ document.addEventListener('click', ev => {
   if (d.scope) { const [a, sc, id] = d.scope.split('|'); return a === 'edit' ? openForm({ id, scope: sc }) : confirmDelete(id, sc); }
   if (d.dodel) { const [sc, id] = d.dodel.split('|'); return doDelete(sc, id); }
   if (d.type) { readForm(); const f = S.form.f; f.type = d.type; if (d.type === 'birthday') f.who = ALL_IDS.slice(); if (d.type === 'holiday') { f.who = ['sam','charlie']; f.allDay = true; f.repeat = 'none'; } if (d.type === 'event') f.allDay = false; return drawForm(); }
+  if (t.id === 'fMapSearch') { const q = ($('#fLoc').value || '').trim(); window.open(q && !URL_RE.test(q) ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : 'https://www.google.com/maps', '_blank'); toast('Find it, tap Share, Copy link, then paste it into Location'); return; }
   if (t.id === 'fIcon') return drawIconPicker();
   if (d.pick !== undefined) { S.form.f.icon = d.pick; return drawForm(); }
   if (d.iconback !== undefined) return drawForm();
