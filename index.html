@@ -205,7 +205,7 @@ body.wide .day:hover,body.wide .cell:hover,body.wide .row:hover{filter:brightnes
 
 <script>
 /*CORE-START*/
-const VERSION = '0.2.8';
+const VERSION = '0.2.9';
 const PEOPLE = [
   {id:'gareth', name:'Gareth', init:'G', col:'var(--gareth)', hex:'#3ddc84'},
   {id:'amy', name:'Amy', init:'A', col:'var(--amy)', hex:'#3aa0ff'},
@@ -501,6 +501,55 @@ function autoIcon(title){
   return '';
 }
 function iconOf(e){ return e.type === 'birthday' ? 'cake' : e.type === 'holiday' ? 'school' : (e.icon || autoIcon(e.title)); }
+/* ---- text tidying: title case for titles and locations, sentence ending for descriptions ---- */
+const SMALL_WORDS = ['a','an','and','at','but','by','for','in','of','on','or','the','to','with'];
+/* Index of a word's first letter, or -1 when the word must be left alone:
+   digits (A27, 10k), a capital after its first letter (PE, McDonald's, iPhone), or a link or email. */
+function tidyLetterAt(w){
+  if (/\d|[\/@<>]|www\./i.test(w)) return -1;
+  const i = w.search(/\p{L}/u);
+  if (i < 0 || /\p{Lu}/u.test(w.slice(i + 1))) return -1;
+  return i;
+}
+function tidyTitle(s){
+  let first = true;
+  return String(s || '').replace(/\S+/g, w => {
+    const isFirst = first; first = false;
+    const i = tidyLetterAt(w); if (i < 0) return w;
+    if (!isFirst && SMALL_WORDS.includes(w.slice(i).replace(/[^\p{L}]+$/u, '').toLowerCase())) return w;
+    return w.slice(0, i) + w[i].toUpperCase() + w.slice(i + 1);
+  });
+}
+function tidyNotes(s){
+  s = String(s || '');
+  const t = s.trim(); if (!t) return s;
+  const lead = s.slice(0, s.search(/\S/)), body = s.trimStart().replace(/\s+$/, ''), trail = s.slice(lead.length + body.length);
+  const w = body.split(/\s/)[0];
+  let out = (/^\p{Ll}/u.test(body) && tidyLetterAt(w) === 0) ? body[0].toUpperCase() + body.slice(1) : body;
+  const last = out.split(/\s/).pop();
+  if (!/[.!?]["'\u201d\u2019)\]]*$/.test(out) && !/https?:|www\.|@|>$/i.test(last)) out += '.';
+  return lead + out + trail;
+}
+/* The tidied fields of a Google event, or null when nothing would change. */
+function tidyGoogle(g){
+  const sh = (g.extendedProperties && g.extendedProperties.shared) || {};
+  const out = {}, diff = [];
+  if (sh.title) {
+    const nt = tidyTitle(sh.title);
+    if (nt !== sh.title) {
+      out.extendedProperties = { shared: Object.assign({}, sh, { title: nt }) };
+      const sum = g.summary || '';
+      out.summary = sum.endsWith(sh.title) ? sum.slice(0, sum.length - sh.title.length) + nt : tidyTitle(sum);
+      diff.push(['Title', sh.title, nt]);
+    }
+  } else if (g.summary) {
+    const nt = tidyTitle(g.summary);
+    if (nt !== g.summary) { out.summary = nt; diff.push(['Title', g.summary, nt]); }
+  }
+  if (g.location) { const nl = tidyTitle(g.location); if (nl !== g.location) { out.location = nl; diff.push(['Location', g.location, nl]); } }
+  if (g.description) { const nd = tidyNotes(g.description); if (nd !== g.description) { out.description = nd; diff.push(['Description', g.description, nd]); } }
+  return diff.length ? { body: out, diff } : null;
+}
 /*CORE-END*/
 
 /* ---------- state ---------- */
@@ -952,6 +1001,7 @@ function formClashes(){
 async function saveForm(){
   const f = readForm();
   if (!f.title) { toast('Give it a name first'); $('#fTitle').focus(); return; }
+  f.title = tidyTitle(f.title); f.location = tidyTitle(f.location); f.notes = tidyNotes(f.notes);
   const btn = $('#fSave'); btn.disabled = true; btn.textContent = 'Saving...';
   let body;
   try {
@@ -1012,6 +1062,44 @@ async function doDelete(scope, id){
   catch (err) { if (err.message !== 'signed-out') toast('Delete failed: ' + err.message); }
 }
 
+/* One-off: apply the tidy rules to every event already in the calendar (series edited once, not each repeat). */
+async function tidyPreview(){
+  openSheet('<div class="top"><h3>Tidy existing events</h3><button class="iconbtn" data-close>' + I.close + '</button></div><p style="margin:0;color:var(--ink2)">Checking every event...</p>');
+  try {
+    let items = [], token = '';
+    do {
+      const q = new URLSearchParams({ maxResults: '2500', showDeleted: 'false' });
+      if (token) q.set('pageToken', token);
+      const d = await api('/events?' + q.toString());
+      items = items.concat(d.items || []); token = d.nextPageToken || '';
+    } while (token);
+    S.tidy = items.filter(g => g.status !== 'cancelled').map(g => ({ g, t: tidyGoogle(g) })).filter(x => x.t);
+    const n = S.tidy.length;
+    if (!n) return openSheet('<div class="top"><h3>Tidy existing events</h3><button class="iconbtn" data-close>' + I.close + '</button></div><p style="margin:0;color:var(--ink2)">Everything is already tidy. Nothing to change.</p><div class="btns"><button class="btn" data-close>Close</button></div>');
+    const nameOf = g => ((g.extendedProperties && g.extendedProperties.shared && g.extendedProperties.shared.title) || g.summary || '(No title)');
+    const whenOf = g => { const s = g.start && (g.start.dateTime || g.start.date); return s ? new Date(g.start.dateTime || (g.start.date + 'T00:00')).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
+    openSheet('<div class="top"><h3>Tidy ' + n + ' event' + (n === 1 ? '' : 's') + '?</h3><button class="iconbtn" data-close>' + I.close + '</button></div>' +
+      '<p style="margin:0;color:var(--ink2);font-size:13px">These changes go to the shared calendar, so Amy sees them too. Repeating events are changed once for the whole series.</p>' +
+      '<div class="body">' + S.tidy.map(x => '<div style="background:var(--card);border-radius:10px;padding:7px 9px;font-size:13px"><b>' + esc(nameOf(x.g)) + '</b> <span style="color:var(--ink3)">' + esc(whenOf(x.g)) + (x.g.recurrence ? ' &middot; repeats' : '') + '</span>' +
+        x.t.diff.map(([k, a, b]) => '<div style="margin-top:3px"><span style="color:var(--ink3)">' + k + ':</span> <s style="color:var(--ink3)">' + esc(a) + '</s><br>' + esc(b) + '</div>').join('') + '</div>').join('') + '</div>' +
+      '<div class="btns"><button class="btn" data-close>Cancel</button><button class="btn pri" id="sTidyGo">Change ' + n + '</button></div>');
+  } catch (e) { if (e.message !== 'signed-out') toast('Could not check events: ' + e.message); }
+}
+async function tidyApply(){
+  const list = S.tidy || []; S.tidy = null;
+  const btn = $('#sTidyGo'); if (btn) { btn.disabled = true; btn.textContent = 'Changing...'; }
+  let ok = 0; const fails = [];
+  for (const x of list) {
+    try { await api('/events/' + encodeURIComponent(x.g.id), { method: 'PATCH', body: JSON.stringify(x.t.body) }); ok++; }
+    catch (e) { if (e.message === 'signed-out') return; fails.push((x.g.summary || '(No title)') + ': ' + e.message); }
+    if (btn) btn.textContent = 'Changing ' + (ok + fails.length) + ' of ' + list.length + '...';
+  }
+  openSheet('<div class="top"><h3>Tidy finished</h3><button class="iconbtn" data-close>' + I.close + '</button></div>' +
+    '<p style="margin:0;color:var(--ink2)">' + ok + ' event' + (ok === 1 ? '' : 's') + ' changed' + (fails.length ? ', ' + fails.length + ' failed.' : '.') + '</p>' +
+    (fails.length ? '<div class="body"><div class="warn">' + fails.map(esc).join('<br>') + '</div></div>' : '') +
+    '<div class="btns"><button class="btn" data-close>Close</button></div>');
+  reload();
+}
 function openSettings(){
   const s = S.settings;
   openSheet('<div class="top"><h3>Settings</h3><button class="iconbtn" data-close>' + I.close + '</button></div><div class="body">' +
@@ -1020,6 +1108,7 @@ function openSettings(){
     '<div><label class="l">Maps key (used from v0.3)</label><input id="sMaps" value="' + esc(s.mapsKey) + '"></div>' +
     '<div><label class="l">Home address (journey start, from v0.3)</label><input id="sHome" value="' + esc(s.home) + '"></div>' +
     '<p style="font-size:12px;color:var(--ink3);margin:0">Saved on this device only. v' + VERSION + '</p>' +
+    (S.token ? '<button class="btn" style="flex:0 0 auto" id="sTidy">Tidy existing events</button>' : '') +
     '</div><div class="btns">' + (S.token ? '<button class="btn bad" id="sOut">Sign out</button>' : '') + '<button class="btn pri" id="sSave">Save</button></div>');
 }
 function saveSettings(){
@@ -1060,6 +1149,8 @@ document.addEventListener('click', ev => {
   if (t.id === 'gSignIn') return signIn(false);
   if (t.id === 'btnRefresh') { checkUpdate(true); return S.token ? reload() : renderGate(); }
   if (t.id === 'sSave') return saveSettings();
+  if (t.id === 'sTidy') return tidyPreview();
+  if (t.id === 'sTidyGo') return tidyApply();
   if (t.id === 'sOut') { try { google.accounts.oauth2.revoke(S.token.access); } catch(e){} S.token = null; LS.set('token', null); closeSheet(); return renderGate(); }
   if (t.id === 'fab') return openForm({ date: S.view === 'month' ? ymd(S.monthDate.getMonth() === new Date().getMonth() ? new Date() : new Date(S.monthDate.getFullYear(), S.monthDate.getMonth(), 1)) : undefined });
   if (t.id === 'fSave') return saveForm();
